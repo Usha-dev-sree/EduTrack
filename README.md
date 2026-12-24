@@ -113,7 +113,7 @@ Add your own credentials. Never upload the `.env` file to GitHub.
 Start the backend:
 
 ```bash
-npm run dev
+npm start
 ```
 
 The backend runs at `http://localhost:5000`.
