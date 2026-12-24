@@ -1,5 +1,6 @@
+
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import "./Login.css";
 
@@ -29,11 +30,13 @@ const Login = () => {
             <div className="login-card">
 
                 <h1>EduTrack</h1>
+
                 <p className="login-subtitle">
                     Student Learning and Performance Analytics
                 </p>
 
                 <h2>Welcome Back!</h2>
+
                 <p>Login to continue your learning journey.</p>
 
                 <form onSubmit={handleSubmit}>
@@ -65,6 +68,15 @@ const Login = () => {
                     </button>
 
                 </form>
+
+                <div className="register-link">
+                    <p>
+                        New to EduTrack?{" "}
+                        <Link to="/register">
+                            Create an Account
+                        </Link>
+                    </p>
+                </div>
 
             </div>
         </div>

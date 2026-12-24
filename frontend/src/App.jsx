@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { Routes, Route, Navigate} from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import Login from "./pages/Login";
 import InstructorDashboard from "./pages/InstructorDashboard";
@@ -11,6 +11,10 @@ import TakeAssessment from "./pages/TakeAssessment";
 import StudentResult from "./pages/StudentResult";
 import StudentAnalytics from "./pages/StudentAnalytics";
 import AdminDashboard from "./pages/AdminDashboard";
+import StudentDashboard from "./pages/StudentDashboard";
+import Register from "./pages/Register";
+import StudentMaterials from "./pages/StudentMaterials";
+
 const ProtectedRoute = ({ children, allowedRole }) => {
     const { user, authLoading } = useAuth();
 
@@ -28,45 +32,13 @@ const ProtectedRoute = ({ children, allowedRole }) => {
 
     return children;
 };
-const Dashboard = ({ role }) => {
-    const { user, logout } = useAuth();
-    const navigate = useNavigate();
-
-    return (
-        <div style={{ padding: "30px" }}>
-            <h1>Welcome to EduTrack</h1>
-            <h2>{role.charAt(0).toUpperCase() + role.slice(1)} Dashboard</h2>
-
-            <p>Welcome, {user.name}!</p>
-            <p>Your role: {user.role}</p>
-
-                    
-        {role === "student" && (
-            <>
-                <button
-                    onClick={() => navigate("/student/assessments")}
-                >
-                    My Assessments
-                </button>
-
-                <button
-                    onClick={() => navigate("/student/analytics")}
-                >
-                    My Performance Analytics
-                </button>
-            </>
-        )}
-
-
-            <button onClick={logout}>Logout</button>
-        </div>
-    );
-};
 
 function App() {
     return (
         <Routes>
-            <Route path="/" element={<Login />} />
+    <Route path="/" element={<Login />} />
+
+    <Route path="/register" element={<Register />} />
             <Route
               path="/student/assessments"
               element={
@@ -75,6 +47,14 @@ function App() {
                   </ProtectedRoute>
               }
           />
+          <Route
+                path="/student/materials"
+                element={
+                    <ProtectedRoute allowedRole="student">
+                        <StudentMaterials />
+                    </ProtectedRoute>
+                }
+            />
             <Route
                     path="/admin"
                     element={
@@ -153,7 +133,7 @@ function App() {
                 path="/student"
                 element={
                     <ProtectedRoute allowedRole="student">
-                        <Dashboard role="student" />
+                        <StudentDashboard />
                     </ProtectedRoute>
                 }
             />

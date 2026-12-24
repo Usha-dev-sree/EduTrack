@@ -1,18 +1,23 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { useNavigate } from "react-router-dom";
 import API from "../services/api";
 import "./Dashboard.css";
-import { useNavigate } from "react-router-dom";
+
 const InstructorDashboard = () => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
+
     const [courses, setCourses] = useState([]);
+    const [assessmentCount, setAssessmentCount] = useState(0);
+
     const [loading, setLoading] = useState(true);
+    const [creating, setCreating] = useState(false);
     const [error, setError] = useState("");
+    const [courseMessage, setCourseMessage] = useState("");
 
     const [showCourseForm, setShowCourseForm] = useState(false);
-    const [courseMessage, setCourseMessage] = useState("");
 
     const [courseData, setCourseData] = useState({
         title: "",
@@ -22,30 +27,73 @@ const InstructorDashboard = () => {
     });
 
     useEffect(() => {
-        const fetchCourses = async () => {
+        const fetchDashboardData = async () => {
             try {
-                const response = await API.get("/courses");
-                setCourses(response.data.courses);
-            } catch (err) {
-                setError(
-                    err.response?.data?.message ||
-                    "Unable to load courses"
-                );
+                const results = await Promise.allSettled([
+                    API.get("/courses"),
+                    API.get("/assessments/instructor")
+                ]);
+
+                if (results[0].status === "fulfilled") {
+                    const allCourses =
+                        results[0].value.data.courses || [];
+
+                    const instructorCourses = allCourses.filter(
+                        (course) => {
+                            const instructorId =
+                                typeof course.createdBy === "object"
+                                    ? course.createdBy?._id
+                                    : course.createdBy;
+
+                            return !instructorId ||
+                                instructorId === user?._id;
+                        }
+                    );
+
+                    setCourses(instructorCourses);
+                } else {
+                    setError(
+                        results[0].reason.response?.data?.message ||
+                        "Unable to load courses."
+                    );
+                }
+
+                if (results[1].status === "fulfilled") {
+                    const assessments =
+                        results[1].value.data.assessments || [];
+
+                    setAssessmentCount(assessments.length);
+                }
             } finally {
                 setLoading(false);
             }
         };
 
-        fetchCourses();
-    }, []);
+        fetchDashboardData();
+    }, [user?._id]);
+
+    const totalStudents = new Set(
+        courses.flatMap((course) =>
+            (course.enrolledStudents || []).map((student) =>
+                typeof student === "object"
+                    ? student._id
+                    : student
+            )
+        )
+    ).size;
 
     const handleCreateCourse = async (e) => {
         e.preventDefault();
+
+        setCreating(true);
         setCourseMessage("");
         setError("");
 
         try {
-            const response = await API.post("/courses", courseData);
+            const response = await API.post(
+                "/courses",
+                courseData
+            );
 
             setCourses((previousCourses) => [
                 ...previousCourses,
@@ -62,105 +110,194 @@ const InstructorDashboard = () => {
             });
 
             setShowCourseForm(false);
-
         } catch (err) {
-            setCourseMessage(
+            setError(
                 err.response?.data?.message ||
-                "Unable to create course"
+                "Unable to create course."
             );
+        } finally {
+            setCreating(false);
         }
     };
 
-    return (
-        <div className="dashboard-container">
+    const resetCourseForm = () => {
+        setCourseData({
+            title: "",
+            description: "",
+            category: "",
+            level: "Beginner"
+        });
 
+        setShowCourseForm(false);
+        setCourseMessage("");
+    };
+
+    return (
+        <div className="dashboard-container instructor-dashboard">
+
+            {/* Sidebar */}
             <aside className="sidebar">
                 <h2>EduTrack</h2>
 
                 <nav>
-                    <p>Dashboard</p>
-                    <p>My Courses</p>
-                    <p onClick={() => navigate("/instructor/materials")}>
-                        Learning Materials
-                    </p>
                     <p
-                        onClick={() => navigate("/instructor/questions")}
-                        style={{ cursor: "pointer" }}
+                        className="active"
+                        onClick={() => navigate("/instructor")}
                     >
-                        Question Bank
+                        Dashboard
                     </p>
 
                     <p
-                        onClick={() => navigate("/instructor/ai-generator")}
-                        style={{ cursor: "pointer" }}
+                        onClick={() =>
+                            document.getElementById("my-courses")
+                                ?.scrollIntoView({ behavior: "smooth" })
+                        }
                     >
+                        My Courses
+                    </p>
+
+                    <p onClick={() =>
+                        navigate("/instructor/materials")
+                    }>
+                        Learning Materials
+                    </p>
+
+                    <p onClick={() =>
+                        navigate("/instructor/questions")
+                    }>
+                        Question Bank
+                    </p>
+
+                    <p onClick={() =>
+                        navigate("/instructor/ai-generator")
+                    }>
                         AI Question Generator
                     </p>
-                    <p
-                        onClick={() => navigate("/instructor/assessments")}
-                        style={{ cursor: "pointer" }}
-                    >
+
+                    <p onClick={() =>
+                        navigate("/instructor/assessments")
+                    }>
                         Assessment Management
                     </p>
-                    <p>Student Analytics</p>
                 </nav>
 
                 <button onClick={logout}>Logout</button>
             </aside>
 
+            {/* Main Content */}
             <main className="dashboard-main">
 
                 <header className="dashboard-header">
                     <div>
                         <h1>Instructor Dashboard</h1>
-                        <p>Welcome back, {user.name}!</p>
+                        <p>
+                            Welcome back, {user?.name || "Instructor"}!
+                        </p>
                     </div>
+
                     <span>Instructor</span>
                 </header>
 
+                {/* Welcome Section */}
                 <section className="dashboard-welcome">
                     <h2>Teaching Overview</h2>
                     <p>
-                        Manage your courses, questions and
-                        student assessments in one place.
+                        Manage your courses, learning resources,
+                        questions, and student assessments in one place.
                     </p>
                 </section>
 
+                {/* Dashboard Statistics */}
                 <section className="dashboard-stats">
+
                     <div className="stat-card">
                         <h3>{courses.length}</h3>
                         <p>Total Courses</p>
                     </div>
 
                     <div className="stat-card">
-                        <h3>0</h3>
-                        <p>Assessments</p>
+                        <h3>{assessmentCount}</h3>
+                        <p>Total Assessments</p>
                     </div>
 
                     <div className="stat-card">
-                        <h3>0</h3>
-                        <p>Students</p>
+                        <h3>{totalStudents}</h3>
+                        <p>Enrolled Students</p>
                     </div>
 
                     <div className="stat-card">
                         <h3>AI</h3>
                         <p>Question Generator</p>
                     </div>
+
                 </section>
 
-                <section className="courses-section">
+                {/* Quick Actions */}
+                <section className="instructor-quick-actions">
+                    <h2>Quick Actions</h2>
+
+                    <div className="instructor-action-grid">
+
+                        <button
+                            onClick={() =>
+                                navigate("/instructor/materials")
+                            }
+                        >
+                            📚 Manage Materials
+                        </button>
+
+                        <button
+                            onClick={() =>
+                                navigate("/instructor/questions")
+                            }
+                        >
+                            ❓ Manage Questions
+                        </button>
+
+                        <button
+                            onClick={() =>
+                                navigate("/instructor/ai-generator")
+                            }
+                        >
+                            ✨ Generate AI Questions
+                        </button>
+
+                        <button
+                            onClick={() =>
+                                navigate("/instructor/assessments")
+                            }
+                        >
+                            📝 Manage Assessments
+                        </button>
+
+                    </div>
+                </section>
+
+                {/* Course Management */}
+                <section
+                    className="courses-section"
+                    id="my-courses"
+                >
 
                     <div className="courses-heading">
-                        <h2>My Courses</h2>
+                        <div>
+                            <h2>My Courses</h2>
+                            <p>
+                                Create and manage your learning courses.
+                            </p>
+                        </div>
 
                         <button
                             className="create-course-btn"
                             onClick={() => {
                                 setShowCourseForm(!showCourseForm);
                                 setCourseMessage("");
+                                setError("");
                             }}
                         >
-                            + Create Course
+                            {showCourseForm
+                                ? "Cancel"
+                                : "+ Create Course"}
                         </button>
                     </div>
 
@@ -170,6 +307,13 @@ const InstructorDashboard = () => {
                         </p>
                     )}
 
+                    {error && (
+                        <p className="error-message">
+                            {error}
+                        </p>
+                    )}
+
+                    {/* Create Course Form */}
                     {showCourseForm && (
                         <form
                             className="course-form"
@@ -224,37 +368,78 @@ const InstructorDashboard = () => {
                                     })
                                 }
                             >
-                                <option value="Beginner">Beginner</option>
-                                <option value="Intermediate">Intermediate</option>
-                                <option value="Advanced">Advanced</option>
+                                <option value="Beginner">
+                                    Beginner
+                                </option>
+                                <option value="Intermediate">
+                                    Intermediate
+                                </option>
+                                <option value="Advanced">
+                                    Advanced
+                                </option>
                             </select>
 
-                            <button type="submit">
-                                Save Course
-                            </button>
+                            <div className="course-form-actions">
+                                <button
+                                    type="submit"
+                                    disabled={creating}
+                                >
+                                    {creating
+                                        ? "Creating..."
+                                        : "Save Course"}
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={resetCourseForm}
+                                >
+                                    Cancel
+                                </button>
+                            </div>
                         </form>
                     )}
 
-                    {loading && <p>Loading courses...</p>}
+                    {/* Course List */}
+                    {loading ? (
+                        <p>Loading courses...</p>
+                    ) : courses.length === 0 ? (
+                        <div className="instructor-empty-state">
+                            <h3>No courses created yet</h3>
+                            <p>
+                                Create your first course to start
+                                managing learning resources and assessments.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="course-grid">
+                            {courses.map((course) => (
+                                <div
+                                    className="course-card"
+                                    key={course._id}
+                                >
+                                    <h3>{course.title}</h3>
 
-                    {error && (
-                        <p className="error-message">{error}</p>
+                                    <p>{course.description}</p>
+
+                                    <span>
+                                        {course.category}
+                                    </span>
+
+                                    <p>
+                                        Level: {course.level}
+                                    </p>
+
+                                    <button
+                                        onClick={() =>
+                                            navigate("/instructor/materials")
+                                        }
+                                    >
+                                        Manage Materials →
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
                     )}
-
-                    {!loading && !error && courses.length === 0 && (
-                        <p>No courses available yet.</p>
-                    )}
-
-                    <div className="course-grid">
-                        {courses.map((course) => (
-                            <div className="course-card" key={course._id}>
-                                <h3>{course.title}</h3>
-                                <p>{course.description}</p>
-                                <span>{course.category}</span>
-                                <p>Level: {course.level}</p>
-                            </div>
-                        ))}
-                    </div>
 
                 </section>
 
